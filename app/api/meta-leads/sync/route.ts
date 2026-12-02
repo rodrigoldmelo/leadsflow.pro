@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/supabase';
 import { getVilhenaMedicineFields } from '@/lib/vilhena-medicine-form.mjs';
+import { EUROPA_LEGAL_FORM_ID, mapEuropaLegalAnswers } from '@/lib/europa-legal-form.mjs';
 import type { Faculdade, LeadStatus, Unidade } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +26,7 @@ type PageConfig = {
   pageId: string;
   pageName: string;
   unidade: Unidade;
+  formIds?: string[];
 };
 
 type LeadgenForm = {
@@ -79,6 +81,12 @@ type SyncUnitResult = {
 };
 
 const PAGES_BY_UNIT: PageConfig[] = [
+  {
+    pageId: process.env.EUROPA_LEGAL_PAGE_ID?.trim() || '3787655544826852',
+    pageName: 'Europa Legal',
+    unidade: 'europa_legal',
+    formIds: [EUROPA_LEGAL_FORM_ID],
+  },
   {
     pageId: '109126868550520',
     pageName: 'Unifael Curitiba',
@@ -149,6 +157,7 @@ function formatError(error: unknown) {
 }
 
 function faculdadeFromUnidade(unidade: Unidade): Faculdade {
+  if (unidade === 'europa_legal') return 'europa_legal';
   if (unidade === 'ir_consultoria') return 'ir_consultoria';
   return unidade.startsWith('unifael') ? 'unifael' : 'uninassau';
 }
@@ -309,6 +318,7 @@ function mapLeadToRow(lead: LeadgenLead, page: PageConfig): Record<string, unkno
   const now = new Date().toISOString();
 
   return {
+    ...(page.unidade === 'europa_legal' ? { europa_legal_respostas: mapEuropaLegalAnswers(fieldData) } : {}),
     meta_lead_id: String(lead.id),
     nome,
     telefone,
@@ -542,6 +552,7 @@ async function syncPage(
   };
 
   try {
+    if (!page.pageId) throw new Error('EUROPA_LEGAL_PAGE_ID não configurado');
     const pageToken = await getPageAccessToken(page, systemToken);
     const forms = await graphListAll<LeadgenForm>(
       `/${page.pageId}/leadgen_forms`,
@@ -553,12 +564,17 @@ async function syncPage(
     );
 
     const filteredForms = forms.filter((form) => {
+      if (page.formIds && !page.formIds.includes(form.id)) return false;
       if (formFilter?.formId) return form.id === formFilter.formId;
       if (formFilter?.formName) {
         return (form.name ?? '').trim().toLowerCase() === formFilter.formName.trim().toLowerCase();
       }
       return true;
     });
+
+    if (page.formIds && !filteredForms.length) {
+      throw new Error('Formulário configurado não encontrado nesta página ou sem permissão de acesso');
+    }
 
     result.formsSeen = filteredForms.length;
 
@@ -616,7 +632,7 @@ async function runSync(body: SyncRequestBody) {
   const pages =
     body.unidade && body.unidade !== 'all'
       ? PAGES_BY_UNIT.filter((page) => page.unidade === body.unidade)
-      : PAGES_BY_UNIT;
+      : PAGES_BY_UNIT.filter((page) => Boolean(page.pageId));
 
   if (!pages.length) {
     return NextResponse.json(

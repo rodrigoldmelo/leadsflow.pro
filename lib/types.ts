@@ -1,6 +1,6 @@
 export type LeadStatus = 'novo' | 'qualificado' | 'nao_qualificado' | 'convertido' | 'perdido';
 
-export type Faculdade = 'unifael' | 'uninassau' | 'ir_consultoria';
+export type Faculdade = 'unifael' | 'uninassau' | 'ir_consultoria' | 'europa_legal';
 
 /** Nove unidades físicas (mapeamento por Ad Account do Meta). */
 export type Unidade =
@@ -13,7 +13,8 @@ export type Unidade =
   | 'uninassau_barreiras'
   | 'uninassau_patos'
   | 'uninassau_campina_grande'
-  | 'ir_consultoria';
+  | 'ir_consultoria'
+  | 'europa_legal';
 
 export interface Lead {
   id: string;
@@ -25,6 +26,7 @@ export interface Lead {
   /** Medicina de Vilhena usa este campo para a forma de ingresso. */
   modalidade?: 'EAD' | 'Presencial' | 'Híbrido' | 'Portador de Diploma' | 'Nota do Enem' | 'Vestibular Agendado';
   medico?: string | null;
+  europa_legal_respostas?: Record<string, string | null> | null;
   faculdade: Faculdade;
   /** Pode ser null em leads antigos (pré-unidade). */
   unidade: Unidade | null;

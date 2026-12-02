@@ -114,13 +114,15 @@ export async function PUT(
 
     let metaConversion: MetaConversionResponse = {
       skipped: true,
-      reason: 'Nenhum envio CAPI para este status.',
+      reason: leadRow.unidade === 'europa_legal'
+        ? 'Conversões Meta da Europa Legal ainda não configuradas.'
+        : 'Nenhum envio CAPI para este status.',
     };
 
     const metaEvent = metaEventForStatus(nextStatus);
 
     try {
-      if (metaEvent) {
+      if (metaEvent && leadRow.unidade !== 'europa_legal') {
         console.log('[update-status] Disparando Meta CAPI', {
           event: metaEvent,
           id: leadRow.id,

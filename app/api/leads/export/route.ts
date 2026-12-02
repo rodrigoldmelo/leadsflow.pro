@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/supabase';
+import { EUROPA_LEGAL_QUESTIONS } from '@/lib/europa-legal-form.mjs';
 import { labelUnidade } from '@/lib/unidade-mapping';
 
 const EXPORT_BATCH_SIZE = 1000;
@@ -132,6 +133,20 @@ export async function GET(req: NextRequest) {
       { label: 'Criado no sistema', value: (row) => formatDateTime(row.created_at) },
       { label: 'Atualizado no sistema', value: (row) => formatDateTime(row.updated_at) },
     ];
+
+    if (unidade === 'europa_legal') {
+      // Europa Legal usa perguntas próprias, sem colunas acadêmicas.
+      for (let index = columns.length - 1; index >= 0; index -= 1) {
+        if (['Modalidade', 'Curso', 'Você é Médico?'].includes(columns[index].label)) columns.splice(index, 1);
+      }
+      columns.splice(5, 0, ...EUROPA_LEGAL_QUESTIONS.map((question) => ({
+        label: question.label,
+        value: (row: LeadRow) => {
+          const answers = row.europa_legal_respostas as Record<string, string | null> | null;
+          return answers?.[question.key] ?? '';
+        },
+      })));
+    }
 
     const csvRows = [
       columns.map((column) => escapeCsv(column.label)).join(';'),

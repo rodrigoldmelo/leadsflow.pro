@@ -23,6 +23,7 @@ import {
 import { toast } from 'sonner';
 
 import type { Lead, LeadStatus, User } from '@/lib/types';
+import { EUROPA_LEGAL_QUESTIONS } from '@/lib/europa-legal-form.mjs';
 import { labelUnidade } from '@/lib/unidade-mapping';
 import { DateRangePicker, addDays, getDefaultPeriod } from '@/components/date-range-picker';
 import { LeadNotifications } from '@/components/lead-notifications';
@@ -129,6 +130,7 @@ export default function LeadsPage() {
   const [dropStatus, setDropStatus] = useState<LeadStatus | null>(null);
   const [highlightLeadId, setHighlightLeadId] = useState<string | null>(null);
   const router = useRouter();
+  const isEuropaLegal = user?.unidade === 'europa_legal';
   const isIrConsultoria = user?.unidade === 'ir_consultoria';
 
   const fetchLeads = useCallback(
@@ -604,6 +606,21 @@ export default function LeadsPage() {
     );
   }
 
+  function EuropaLegalAnswers({ lead }: { lead: Lead }) {
+    return (
+      <dl className="grid gap-3 text-sm">
+        {EUROPA_LEGAL_QUESTIONS.map((question) => (
+          <div key={question.key}>
+            <dt className="font-medium text-gray-600">{question.label}</dt>
+            <dd className="mt-1 whitespace-pre-wrap break-words text-gray-950">
+              {lead.europa_legal_respostas?.[question.key] || 'Não informado'}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
+
   function LeadCrmFields({ lead }: { lead: Lead }) {
     return (
       <div className="grid min-w-0 gap-2 rounded-md bg-slate-50 p-2 text-sm text-gray-600">
@@ -921,7 +938,7 @@ export default function LeadsPage() {
                                       {formatTime(lead.data_submissao)}
                                     </span>
                                     <span className="rounded bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">
-                                      {isIrConsultoria ? lead.medico || 'Médico?' : lead.modalidade || 'Modalidade'}
+                                      {isEuropaLegal ? lead.europa_legal_respostas?.pais_residencia || 'Europa Legal' : isIrConsultoria ? lead.medico || 'Médico?' : lead.modalidade || 'Modalidade'}
                                     </span>
                                   </div>
                                 </div>
@@ -933,7 +950,7 @@ export default function LeadsPage() {
                                   <PhoneLink phone={lead.telefone} />
                                 </div>
                                 <div className="truncate font-medium text-gray-800">
-                                  {isIrConsultoria ? 'IR Consultoria' : lead.curso || '-'}
+                                  {isEuropaLegal ? 'Europa Legal' : isIrConsultoria ? 'IR Consultoria' : lead.curso || '-'}
                                 </div>
                               </div>
 
@@ -1007,7 +1024,9 @@ export default function LeadsPage() {
                       <div className="flex min-w-0 items-center gap-2">
                         <PhoneLink phone={lead.telefone} />
                       </div>
-                      {isIrConsultoria ? (
+                      {isEuropaLegal ? (
+                        <EuropaLegalAnswers lead={lead} />
+                      ) : isIrConsultoria ? (
                         <div className="pt-1">
                           <div className="text-xs font-medium uppercase text-gray-400">
                             Você é Médico?
@@ -1020,18 +1039,18 @@ export default function LeadsPage() {
                         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 pt-1">
                           <div className="min-w-0">
                             <div className="text-xs font-medium uppercase text-gray-400">
-                              Modalidade
+                              {isEuropaLegal ? 'Trabalho' : 'Modalidade'}
                             </div>
                             <div className="mt-0.5 truncate text-gray-700">
-                              {lead.modalidade || '-'}
+                              {isEuropaLegal ? lead.europa_legal_respostas?.situacao_trabalho || '-' : lead.modalidade || '-'}
                             </div>
                           </div>
                           <div className="min-w-0">
                             <div className="text-xs font-medium uppercase text-gray-400">
-                              Curso
+                              {isEuropaLegal ? 'Mudança' : 'Curso'}
                             </div>
                             <div className="mt-0.5 truncate text-gray-700">
-                              {lead.curso || '-'}
+                              {isEuropaLegal ? lead.europa_legal_respostas?.previsao_mudanca || '-' : lead.curso || '-'}
                             </div>
                           </div>
                         </div>
@@ -1099,10 +1118,10 @@ export default function LeadsPage() {
                       ) : (
                         <>
                           <th className="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase">
-                            Modalidade
+                            {isEuropaLegal ? 'Trabalho' : 'Modalidade'}
                           </th>
                           <th className="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase">
-                            Curso
+                            {isEuropaLegal ? 'Mudança' : 'Curso'}
                           </th>
                         </>
                       )}
@@ -1164,13 +1183,13 @@ export default function LeadsPage() {
                         ) : (
                           <>
                             <td className="px-3 py-3 text-sm text-gray-600">
-                              <div className="truncate" title={lead.modalidade || '-'}>
-                                {lead.modalidade || '-'}
+                              <div className="truncate" title={isEuropaLegal ? lead.europa_legal_respostas?.situacao_trabalho || '-' : lead.modalidade || '-'}>
+                                {isEuropaLegal ? lead.europa_legal_respostas?.situacao_trabalho || '-' : lead.modalidade || '-'}
                               </div>
                             </td>
                             <td className="px-3 py-3 text-sm text-gray-600">
-                              <div className="truncate" title={lead.curso || '-'}>
-                                {lead.curso || '-'}
+                              <div className="truncate" title={isEuropaLegal ? lead.europa_legal_respostas?.previsao_mudanca || '-' : lead.curso || '-'}>
+                                {isEuropaLegal ? lead.europa_legal_respostas?.previsao_mudanca || '-' : lead.curso || '-'}
                               </div>
                             </td>
                           </>
@@ -1251,6 +1270,13 @@ export default function LeadsPage() {
               {crmLead?.nome || 'Lead'} · {crmLead ? formatDate(crmLead.data_submissao) : ''}
             </DialogDescription>
           </DialogHeader>
+
+          {isEuropaLegal && crmLead && (
+            <section className="max-h-[45vh] overflow-y-auto rounded-md border border-gray-200 p-3">
+              <h3 className="mb-3 font-semibold text-gray-950">Respostas do formulário</h3>
+              <EuropaLegalAnswers lead={crmLead} />
+            </section>
+          )}
 
           <div className="grid gap-4">
             <label className="grid gap-1 text-sm font-medium text-gray-800">

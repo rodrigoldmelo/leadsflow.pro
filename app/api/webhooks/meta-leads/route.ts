@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/supabase';
 import { getVilhenaMedicineFields, VILHENA_MEDICINE_FORM_ID } from '@/lib/vilhena-medicine-form.mjs';
+import { EUROPA_LEGAL_FORM_ID, mapEuropaLegalAnswers } from '@/lib/europa-legal-form.mjs';
 import type { LeadStatus } from '@/lib/types';
 import {
   faculdadeFromUnidade,
@@ -224,7 +225,9 @@ function mapLeadRow(
     normalized_ad_account_id: adAccountNormalized,
   });
 
-  const unidade = (g.form_id ?? webhookValue?.form_id) === VILHENA_MEDICINE_FORM_ID
+  const unidade = (g.form_id ?? webhookValue?.form_id) === EUROPA_LEGAL_FORM_ID
+    ? 'europa_legal'
+    : (g.form_id ?? webhookValue?.form_id) === VILHENA_MEDICINE_FORM_ID
     ? 'uninassau_vilhena'
     : getUnidadeFromAccount(adAccountNormalized, {
         leadgenId,
@@ -283,6 +286,7 @@ function mapLeadRow(
   const status: LeadStatus = 'novo';
 
   return {
+    ...(unidade === 'europa_legal' ? { europa_legal_respostas: mapEuropaLegalAnswers(fd) } : {}),
     meta_lead_id: String(leadgenId),
     nome,
     telefone,

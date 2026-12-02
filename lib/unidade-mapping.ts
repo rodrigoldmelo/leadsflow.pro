@@ -31,6 +31,9 @@ export const ACCOUNT_TO_UNIDADE: Record<string, Unidade> = {
   '5434306676675337': 'uninassau_patos',
   '266116647806266': 'uninassau_campina_grande',
 
+  // EUROPA LEGAL
+  '1166826220644175': 'europa_legal',
+
   // IR CONSULTORIA
   '231830236854101': 'ir_consultoria',
 };
@@ -90,12 +93,14 @@ export function getUnidadeFromAccount(
 }
 
 export function faculdadeFromUnidade(unidade: Unidade): Faculdade {
+  if (unidade === 'europa_legal') return 'europa_legal';
   if (unidade === 'ir_consultoria') return 'ir_consultoria';
   return unidade.startsWith('unifael') ? 'unifael' : 'uninassau';
 }
 
 export function labelUnidade(u: string | undefined | null): string {
   if (!u) return '—';
+  if (u === 'europa_legal') return 'Europa Legal';
   if (u === 'ir_consultoria') return 'IR Consultoria';
   return u.replace(/_/g, ' ');
 }
