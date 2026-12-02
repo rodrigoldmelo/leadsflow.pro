@@ -167,7 +167,8 @@ async function fetchLeadFromGraph(leadgenId: string): Promise<LeadgenGraphRespon
 function mapLeadRow(
   leadgenId: string,
   g: LeadgenGraphResponse,
-  webhookValue?: WebhookChange['value']
+  webhookValue?: WebhookChange['value'],
+  formQuestions?: Array<{ key?: string; label?: string }>
 ): Record<string, unknown> {
   const fd = g.field_data;
 
@@ -286,7 +287,7 @@ function mapLeadRow(
   const status: LeadStatus = 'novo';
 
   return {
-    ...(unidade === 'europa_legal' ? { europa_legal_respostas: mapEuropaLegalAnswers(fd) } : {}),
+    ...(unidade === 'europa_legal' ? { europa_legal_respostas: mapEuropaLegalAnswers(fd, formQuestions) } : {}),
     meta_lead_id: String(leadgenId),
     nome,
     telefone,
@@ -383,7 +384,20 @@ export async function POST(req: NextRequest) {
 
         try {
           const graphLead = await fetchLeadFromGraph(leadgenId);
-          const row = mapLeadRow(leadgenId, graphLead, change.value);
+          let formQuestions: Array<{ key?: string; label?: string }> | undefined;
+          if ((graphLead.form_id ?? change.value?.form_id) === EUROPA_LEGAL_FORM_ID) {
+            const formUrl = new URL(`${GRAPH_BASE}/${EUROPA_LEGAL_FORM_ID}`);
+            formUrl.searchParams.set('fields', 'questions');
+            const response = await fetch(formUrl.toString(), {
+              headers: { Authorization: `Bearer ${process.env.META_ACCESS_TOKEN?.trim()}` },
+            });
+            const form = await response.json();
+            if (!response.ok || form.error) {
+              throw new Error(form.error?.message ?? 'Falha ao consultar as perguntas da Europa Legal');
+            }
+            formQuestions = form.questions;
+          }
+          const row = mapLeadRow(leadgenId, graphLead, change.value, formQuestions);
 
           console.log(logPrefix(), 'Salvar leads_meta', {
             meta_lead_id: row.meta_lead_id,

@@ -35,6 +35,7 @@ type LeadgenForm = {
   status?: string;
   leads_count?: number;
   created_time?: string;
+  questions?: Array<{ key?: string; label?: string }>;
 };
 
 type LeadgenLead = {
@@ -235,7 +236,7 @@ function normalizeModalidade(value: string | undefined) {
   return null;
 }
 
-function mapLeadToRow(lead: LeadgenLead, page: PageConfig): Record<string, unknown> | null {
+function mapLeadToRow(lead: LeadgenLead, page: PageConfig, form?: LeadgenForm): Record<string, unknown> | null {
   if (!lead.id) return null;
 
   const fieldData = lead.field_data;
@@ -318,7 +319,7 @@ function mapLeadToRow(lead: LeadgenLead, page: PageConfig): Record<string, unkno
   const now = new Date().toISOString();
 
   return {
-    ...(page.unidade === 'europa_legal' ? { europa_legal_respostas: mapEuropaLegalAnswers(fieldData) } : {}),
+    ...(page.unidade === 'europa_legal' ? { europa_legal_respostas: mapEuropaLegalAnswers(fieldData, form?.questions) } : {}),
     meta_lead_id: String(lead.id),
     nome,
     telefone,
@@ -571,7 +572,9 @@ async function syncPage(
     const forms = await graphListAll<LeadgenForm>(
       `/${page.pageId}/leadgen_forms`,
       {
-        fields: 'id,name,status,leads_count,created_time',
+        fields: page.unidade === 'europa_legal'
+          ? 'id,name,status,leads_count,created_time,questions'
+          : 'id,name,status,leads_count,created_time',
         limit: '100',
       },
       pageToken
@@ -605,7 +608,7 @@ async function syncPage(
         if (leads.length) result.formsWithCurrentMonthLeads += 1;
 
         const rows = leads
-          .map((lead) => mapLeadToRow(lead, page))
+          .map((lead) => mapLeadToRow(lead, page, form))
           .filter((row): row is Record<string, unknown> => Boolean(row));
 
         result.leadsFetched += rows.length;

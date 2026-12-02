@@ -14,3 +14,10 @@ test('Aceita chaves normalizadas pela Meta e acentos', () => {
 test('Campos ausentes permanecem vazios e perguntas extras não são confundidas', () => {
   assert.deepEqual(Object.values(mapEuropaLegalAnswers([{name: 'curso', values: ['Medicina']}])) , Array(6).fill(null));
 });
+
+test('Relaciona chaves internas da Meta com o texto original das seis perguntas', () => {
+  const answers = ['2500 a 3500', 'Remoto', 'Mais de 3 meses', 'Brasil', 'Em 6 meses', 'Sim'];
+  const definitions = EUROPA_LEGAL_QUESTIONS.map((q, i) => ({key: `custom_question_${i}`, label: q.label}));
+  const fields = definitions.map((q, i) => ({name: q.key, values: [answers[i]]}));
+  assert.deepEqual(Object.values(mapEuropaLegalAnswers(fields, definitions)), answers);
+});
