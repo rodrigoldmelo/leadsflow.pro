@@ -82,7 +82,7 @@ type SyncUnitResult = {
 
 const PAGES_BY_UNIT: PageConfig[] = [
   {
-    pageId: process.env.EUROPA_LEGAL_PAGE_ID?.trim() || '3787655544826852',
+    pageId: process.env.EUROPA_LEGAL_PAGE_ID?.trim() || '307652639294228',
     pageName: 'Europa Legal',
     unidade: 'europa_legal',
     formIds: [EUROPA_LEGAL_FORM_ID],
