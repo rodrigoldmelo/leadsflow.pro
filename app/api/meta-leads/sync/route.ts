@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getVilhenaMedicineFields } from '@/lib/vilhena-medicine-form.mjs';
 import { EUROPA_LEGAL_FORM_ID, mapEuropaLegalAnswers } from '@/lib/europa-legal-form.mjs';
+import type { EuropaLegalQuestionDefinition } from '@/lib/europa-legal-form.mjs';
 import type { Faculdade, LeadStatus, Unidade } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -35,7 +36,7 @@ type LeadgenForm = {
   status?: string;
   leads_count?: number;
   created_time?: string;
-  questions?: Array<{ key?: string; label?: string }>;
+  questions?: EuropaLegalQuestionDefinition[];
 };
 
 type LeadgenLead = {

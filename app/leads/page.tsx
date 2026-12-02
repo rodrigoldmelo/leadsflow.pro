@@ -23,7 +23,7 @@ import {
 import { toast } from 'sonner';
 
 import type { Lead, LeadStatus, User } from '@/lib/types';
-import { EUROPA_LEGAL_QUESTIONS } from '@/lib/europa-legal-form.mjs';
+import { EUROPA_LEGAL_QUESTIONS, formatEuropaLegalAnswer } from '@/lib/europa-legal-form.mjs';
 import { labelUnidade } from '@/lib/unidade-mapping';
 import { DateRangePicker, addDays, getDefaultPeriod } from '@/components/date-range-picker';
 import { LeadNotifications } from '@/components/lead-notifications';
@@ -606,14 +606,14 @@ export default function LeadsPage() {
     );
   }
 
-  function EuropaLegalAnswers({ lead }: { lead: Lead }) {
+  function EuropaLegalAnswers({ lead, fullQuestions = false }: { lead: Lead; fullQuestions?: boolean }) {
     return (
-      <dl className="grid gap-3 text-sm">
+      <dl className={fullQuestions ? "grid gap-3 text-sm" : "grid gap-x-5 gap-y-3 text-sm sm:grid-cols-2"}>
         {EUROPA_LEGAL_QUESTIONS.map((question) => (
-          <div key={question.key}>
-            <dt className="font-medium text-gray-600">{question.label}</dt>
+          <div key={question.key} className="min-w-0">
+            <dt className="font-medium text-gray-600">{fullQuestions ? question.label : question.shortLabel}</dt>
             <dd className="mt-1 whitespace-pre-wrap break-words text-gray-950">
-              {lead.europa_legal_respostas?.[question.key] || 'Não informado'}
+              {formatEuropaLegalAnswer(question.key, lead.europa_legal_respostas?.[question.key]) ?? 'Não informado'}
             </dd>
           </div>
         ))}
@@ -778,7 +778,7 @@ export default function LeadsPage() {
             <div>
               <h1 className="text-2xl font-bold text-gray-950">Gestão de Leads</h1>
               <p className="text-sm text-gray-500 capitalize">
-                {user?.faculdade} · {labelUnidade(user?.unidade ?? null)}
+                {isEuropaLegal ? 'Europa Legal' : `${user?.faculdade} · ${labelUnidade(user?.unidade ?? null)}`}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -835,7 +835,7 @@ export default function LeadsPage() {
                   }`}
                 >
                   <Table2 className="size-4" />
-                  Tabela
+                  {isEuropaLegal ? 'Fichas' : 'Tabela'}
                 </button>
                 <button
                   type="button"
@@ -938,7 +938,7 @@ export default function LeadsPage() {
                                       {formatTime(lead.data_submissao)}
                                     </span>
                                     <span className="rounded bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">
-                                      {isEuropaLegal ? lead.europa_legal_respostas?.pais_residencia || 'Europa Legal' : isIrConsultoria ? lead.medico || 'Médico?' : lead.modalidade || 'Modalidade'}
+                                      {isEuropaLegal ? formatEuropaLegalAnswer('pais_residencia', lead.europa_legal_respostas?.pais_residencia) || 'Europa Legal' : isIrConsultoria ? lead.medico || 'Médico?' : lead.modalidade || 'Modalidade'}
                                     </span>
                                   </div>
                                 </div>
@@ -985,8 +985,8 @@ export default function LeadsPage() {
               <PaginationFooter />
             </div>
           ) : (
-            <div className="space-y-3 xl:space-y-0 xl:rounded-lg xl:border xl:border-gray-200 xl:bg-white xl:shadow-sm xl:overflow-hidden">
-              <div className="grid gap-3 xl:hidden">
+            <div className={isEuropaLegal ? "space-y-4" : "space-y-3 xl:space-y-0 xl:rounded-lg xl:border xl:border-gray-200 xl:bg-white xl:shadow-sm xl:overflow-hidden"}>
+              <div className={isEuropaLegal ? "grid gap-4 xl:grid-cols-2" : "grid gap-3 xl:hidden"}>
                 {leads.map((lead) => (
                   <div
                     key={lead.id}
@@ -996,7 +996,7 @@ export default function LeadsPage() {
                   >
                     <div className="mb-3 flex min-w-0 items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-gray-950">
+                        <div className={isEuropaLegal ? "break-words text-base font-semibold text-gray-950" : "truncate text-sm font-semibold text-gray-950"}>
                           {lead.nome}
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
@@ -1019,13 +1019,16 @@ export default function LeadsPage() {
                     <div className="space-y-2 text-sm text-gray-600">
                       <div className="flex min-w-0 items-center gap-2">
                         <Mail className="size-4 shrink-0 text-gray-400" />
-                        <span className="min-w-0 truncate">{lead.email || '-'}</span>
+                        <span className={isEuropaLegal ? "min-w-0 break-all" : "min-w-0 truncate"}>{lead.email || '-'}</span>
                       </div>
                       <div className="flex min-w-0 items-center gap-2">
                         <PhoneLink phone={lead.telefone} />
                       </div>
                       {isEuropaLegal ? (
-                        <EuropaLegalAnswers lead={lead} />
+                        <section className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                          <h3 className="mb-3 text-sm font-semibold text-gray-950">Respostas do formulário</h3>
+                          <EuropaLegalAnswers lead={lead} />
+                        </section>
                       ) : isIrConsultoria ? (
                         <div className="pt-1">
                           <div className="text-xs font-medium uppercase text-gray-400">
@@ -1039,18 +1042,18 @@ export default function LeadsPage() {
                         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 pt-1">
                           <div className="min-w-0">
                             <div className="text-xs font-medium uppercase text-gray-400">
-                              {isEuropaLegal ? 'Trabalho' : 'Modalidade'}
+                              Modalidade
                             </div>
                             <div className="mt-0.5 truncate text-gray-700">
-                              {isEuropaLegal ? lead.europa_legal_respostas?.situacao_trabalho || '-' : lead.modalidade || '-'}
+                              {lead.modalidade || '-'}
                             </div>
                           </div>
                           <div className="min-w-0">
                             <div className="text-xs font-medium uppercase text-gray-400">
-                              {isEuropaLegal ? 'Mudança' : 'Curso'}
+                              Curso
                             </div>
                             <div className="mt-0.5 truncate text-gray-700">
-                              {isEuropaLegal ? lead.europa_legal_respostas?.previsao_mudanca || '-' : lead.curso || '-'}
+                              {lead.curso || '-'}
                             </div>
                           </div>
                         </div>
@@ -1071,7 +1074,7 @@ export default function LeadsPage() {
                 ))}
               </div>
 
-              <div className="hidden overflow-x-auto xl:block">
+              {!isEuropaLegal && <div className="hidden overflow-x-auto xl:block">
                 <table
                   className="w-full min-w-[1280px] table-fixed divide-y divide-gray-200"
                 >
@@ -1118,10 +1121,10 @@ export default function LeadsPage() {
                       ) : (
                         <>
                           <th className="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase">
-                            {isEuropaLegal ? 'Trabalho' : 'Modalidade'}
+                            Modalidade
                           </th>
                           <th className="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase">
-                            {isEuropaLegal ? 'Mudança' : 'Curso'}
+                            Curso
                           </th>
                         </>
                       )}
@@ -1183,13 +1186,13 @@ export default function LeadsPage() {
                         ) : (
                           <>
                             <td className="px-3 py-3 text-sm text-gray-600">
-                              <div className="truncate" title={isEuropaLegal ? lead.europa_legal_respostas?.situacao_trabalho || '-' : lead.modalidade || '-'}>
-                                {isEuropaLegal ? lead.europa_legal_respostas?.situacao_trabalho || '-' : lead.modalidade || '-'}
+                              <div className="truncate" title={lead.modalidade || '-'}>
+                                {lead.modalidade || '-'}
                               </div>
                             </td>
                             <td className="px-3 py-3 text-sm text-gray-600">
-                              <div className="truncate" title={isEuropaLegal ? lead.europa_legal_respostas?.previsao_mudanca || '-' : lead.curso || '-'}>
-                                {isEuropaLegal ? lead.europa_legal_respostas?.previsao_mudanca || '-' : lead.curso || '-'}
+                              <div className="truncate" title={lead.curso || '-'}>
+                                {lead.curso || '-'}
                               </div>
                             </td>
                           </>
@@ -1211,7 +1214,7 @@ export default function LeadsPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </div>}
 
               <PaginationFooter />
             </div>
@@ -1274,7 +1277,7 @@ export default function LeadsPage() {
           {isEuropaLegal && crmLead && (
             <section className="max-h-[45vh] overflow-y-auto rounded-md border border-gray-200 p-3">
               <h3 className="mb-3 font-semibold text-gray-950">Respostas do formulário</h3>
-              <EuropaLegalAnswers lead={crmLead} />
+              <EuropaLegalAnswers lead={crmLead} fullQuestions />
             </section>
           )}
 

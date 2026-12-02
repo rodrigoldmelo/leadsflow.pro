@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { supabaseAdmin } from '@/lib/supabase';
-import { EUROPA_LEGAL_QUESTIONS } from '@/lib/europa-legal-form.mjs';
+import { EUROPA_LEGAL_QUESTIONS, formatEuropaLegalAnswer } from '@/lib/europa-legal-form.mjs';
 import { labelUnidade } from '@/lib/unidade-mapping';
 
 const EXPORT_BATCH_SIZE = 1000;
@@ -143,7 +143,7 @@ export async function GET(req: NextRequest) {
         label: question.label,
         value: (row: LeadRow) => {
           const answers = row.europa_legal_respostas as Record<string, string | null> | null;
-          return answers?.[question.key] ?? '';
+          return formatEuropaLegalAnswer(question.key, answers?.[question.key]) ?? '';
         },
       })));
     }

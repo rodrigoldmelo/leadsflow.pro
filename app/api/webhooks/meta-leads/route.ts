@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getVilhenaMedicineFields, VILHENA_MEDICINE_FORM_ID } from '@/lib/vilhena-medicine-form.mjs';
 import { EUROPA_LEGAL_FORM_ID, mapEuropaLegalAnswers } from '@/lib/europa-legal-form.mjs';
+import type { EuropaLegalQuestionDefinition } from '@/lib/europa-legal-form.mjs';
 import type { LeadStatus } from '@/lib/types';
 import {
   faculdadeFromUnidade,
@@ -168,7 +169,7 @@ function mapLeadRow(
   leadgenId: string,
   g: LeadgenGraphResponse,
   webhookValue?: WebhookChange['value'],
-  formQuestions?: Array<{ key?: string; label?: string }>
+  formQuestions?: EuropaLegalQuestionDefinition[]
 ): Record<string, unknown> {
   const fd = g.field_data;
 
@@ -384,7 +385,7 @@ export async function POST(req: NextRequest) {
 
         try {
           const graphLead = await fetchLeadFromGraph(leadgenId);
-          let formQuestions: Array<{ key?: string; label?: string }> | undefined;
+          let formQuestions: EuropaLegalQuestionDefinition[] | undefined;
           if ((graphLead.form_id ?? change.value?.form_id) === EUROPA_LEGAL_FORM_ID) {
             const formUrl = new URL(`${GRAPH_BASE}/${EUROPA_LEGAL_FORM_ID}`);
             formUrl.searchParams.set('fields', 'questions');
