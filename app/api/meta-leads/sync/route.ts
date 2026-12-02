@@ -552,7 +552,21 @@ async function syncPage(
   };
 
   try {
-    if (!page.pageId) throw new Error('EUROPA_LEGAL_PAGE_ID não configurado');
+    // Para Europa Legal, a identidade da página vem do próprio formulário.
+    // Evita confundir ID da página com ID de perfil/negócio informado no cadastro.
+    if (page.unidade === 'europa_legal') {
+      const form = await graphGet<{ page?: { id?: string; name?: string } }>(
+        `/${EUROPA_LEGAL_FORM_ID}`,
+        { fields: 'id,page' },
+        systemToken
+      );
+      if (!form.page?.id || !/^\d+$/.test(form.page.id)) {
+        throw new Error('Não foi possível identificar a página vinculada ao formulário Europa Legal');
+      }
+      page = { ...page, pageId: form.page.id, pageName: form.page.name ?? page.pageName };
+      result.pageId = page.pageId;
+      result.pageName = page.pageName;
+    }
     const pageToken = await getPageAccessToken(page, systemToken);
     const forms = await graphListAll<LeadgenForm>(
       `/${page.pageId}/leadgen_forms`,
