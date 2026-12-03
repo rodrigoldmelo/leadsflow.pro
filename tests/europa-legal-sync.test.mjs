@@ -6,6 +6,10 @@ import * as europa from '../lib/europa-legal-form.mjs';
 import * as medicine from '../lib/vilhena-medicine-form.mjs';
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
+const rio = {};
+const rioSource = readFileSync(new URL('../lib/rio-form.ts', import.meta.url), 'utf8');
+new Function('exports', ts.transpileModule(rioSource, {compilerOptions: {module: ts.ModuleKind.CommonJS}}).outputText)(rio);
+
 
 function routeWith(fetch) {
   const source = readFileSync(new URL('../app/api/meta-leads/sync/route.ts', import.meta.url), 'utf8');
@@ -14,6 +18,7 @@ function routeWith(fetch) {
   const query = {select() {return this;}, async in() {return {data: [], error: null};}};
   const dependencies = {
     'next/server': {NextResponse: {json: (data, options) => Response.json(data, options)}},
+    '@/lib/rio-form': rio,
     '@/lib/supabase': {supabaseAdmin: {from: () => query}},
     '@/lib/europa-legal-form.mjs': europa,
     '@/lib/vilhena-medicine-form.mjs': medicine,
@@ -52,4 +57,21 @@ test('Erro de permissão do formulário é reportado como falha, sem falsa confi
   assert.equal(result.ok, false);
   assert.equal(result.totals.errors, 1);
   assert.equal(result.results[0].errors[0].detail, 'Sem acesso ao formulário');
+});
+
+test('Rio associa campos de contato a chaves internas sem copiar CPF, endereço ou nascimento', () => {
+  const questions = [
+    {key: 'q1', label: 'Qual o seu curso de interesse?'},
+    {key: 'q2', type: 'WHATSAPP_NUMBER'},
+    {key: 'q3', type: 'FULL_NAME'},
+    {key: 'q4', type: 'EMAIL'},
+  ];
+  const fields = [
+    {name: 'q1', values: ['Direito']}, {name: 'q2', values: ['+5500000000000']},
+    {name: 'q3', values: ['Lead de teste']}, {name: 'q4', values: ['teste@example.invalid']},
+    {name: 'cpf', values: ['ignorar']}, {name: 'endereco', values: ['ignorar']}, {name: 'dob', values: ['ignorar']},
+  ];
+  assert.deepEqual(rio.mapRioContact(fields, questions), {
+    nome: 'Lead de teste', telefone: '+5500000000000', email: 'teste@example.invalid', curso: 'Direito',
+  });
 });

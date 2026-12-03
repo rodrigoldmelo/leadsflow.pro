@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { mapRioContact, RIO_FORM_ID, type RioQuestion } from '@/lib/rio-form';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getVilhenaMedicineFields } from '@/lib/vilhena-medicine-form.mjs';
 import { EUROPA_LEGAL_FORM_ID, mapEuropaLegalAnswers } from '@/lib/europa-legal-form.mjs';
@@ -36,7 +37,7 @@ type LeadgenForm = {
   status?: string;
   leads_count?: number;
   created_time?: string;
-  questions?: EuropaLegalQuestionDefinition[];
+  questions?: Array<EuropaLegalQuestionDefinition & RioQuestion>;
 };
 
 type LeadgenLead = {
@@ -83,6 +84,12 @@ type SyncUnitResult = {
 };
 
 const PAGES_BY_UNIT: PageConfig[] = [
+  {
+    pageId: '',
+    pageName: 'UNINASSAU Rio',
+    unidade: 'uninassau_rio',
+    formIds: [RIO_FORM_ID],
+  },
   {
     pageId: process.env.EUROPA_LEGAL_PAGE_ID?.trim() || '307652639294228',
     pageName: 'Europa Legal',
@@ -241,6 +248,7 @@ function mapLeadToRow(lead: LeadgenLead, page: PageConfig, form?: LeadgenForm): 
   if (!lead.id) return null;
 
   const fieldData = lead.field_data;
+  const rio = page.unidade === 'uninassau_rio' ? mapRioContact(fieldData, form?.questions) : null;
   const nome =
     pickField(fieldData, [
       'full_name',
@@ -322,10 +330,10 @@ function mapLeadToRow(lead: LeadgenLead, page: PageConfig, form?: LeadgenForm): 
   return {
     ...(page.unidade === 'europa_legal' ? { europa_legal_respostas: mapEuropaLegalAnswers(fieldData, form?.questions) } : {}),
     meta_lead_id: String(lead.id),
-    nome,
-    telefone,
-    email: email ?? null,
-    curso: medicine ? medicine.curso : curso ?? null,
+    nome: rio?.nome ?? nome,
+    telefone: rio?.telefone ?? telefone,
+    email: rio?.email ?? email ?? null,
+    curso: medicine ? medicine.curso : rio?.curso ?? curso ?? null,
     modalidade: medicine ? medicine.modalidade : normalizeModalidade(modalidadeRaw),
     medico: medico ?? null,
     faculdade: faculdadeFromUnidade(page.unidade),
@@ -556,14 +564,14 @@ async function syncPage(
   try {
     // Para Europa Legal, a identidade da página vem do próprio formulário.
     // Evita confundir ID da página com ID de perfil/negócio informado no cadastro.
-    if (page.unidade === 'europa_legal') {
+    if (page.unidade === 'europa_legal' || page.unidade === 'uninassau_rio') {
       const form = await graphGet<{ page?: { id?: string; name?: string } }>(
-        `/${EUROPA_LEGAL_FORM_ID}`,
+        `/${page.formIds?.[0]}`,
         { fields: 'id,page' },
         systemToken
       );
       if (!form.page?.id || !/^\d+$/.test(form.page.id)) {
-        throw new Error('Não foi possível identificar a página vinculada ao formulário Europa Legal');
+        throw new Error('Não foi possível identificar a página vinculada ao formulário configurado');
       }
       page = { ...page, pageId: form.page.id, pageName: form.page.name ?? page.pageName };
       result.pageId = page.pageId;
@@ -573,7 +581,7 @@ async function syncPage(
     const forms = await graphListAll<LeadgenForm>(
       `/${page.pageId}/leadgen_forms`,
       {
-        fields: page.unidade === 'europa_legal'
+        fields: page.unidade === 'europa_legal' || page.unidade === 'uninassau_rio'
           ? 'id,name,status,leads_count,created_time,questions'
           : 'id,name,status,leads_count,created_time',
         limit: '100',
@@ -650,7 +658,7 @@ async function runSync(body: SyncRequestBody) {
   const pages =
     body.unidade && body.unidade !== 'all'
       ? PAGES_BY_UNIT.filter((page) => page.unidade === body.unidade)
-      : PAGES_BY_UNIT.filter((page) => Boolean(page.pageId));
+      : PAGES_BY_UNIT.filter((page) => Boolean(page.pageId) || page.unidade === 'uninassau_rio');
 
   if (!pages.length) {
     return NextResponse.json(

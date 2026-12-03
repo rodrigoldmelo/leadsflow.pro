@@ -14,7 +14,8 @@ export type Unidade =
   | 'uninassau_patos'
   | 'uninassau_campina_grande'
   | 'ir_consultoria'
-  | 'europa_legal';
+  | 'europa_legal'
+  | 'uninassau_rio';
 
 export interface Lead {
   id: string;

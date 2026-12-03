@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 
+import { mapRioContact, RIO_FORM_ID, type RioQuestion } from '@/lib/rio-form';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getVilhenaMedicineFields, VILHENA_MEDICINE_FORM_ID } from '@/lib/vilhena-medicine-form.mjs';
 import { EUROPA_LEGAL_FORM_ID, mapEuropaLegalAnswers } from '@/lib/europa-legal-form.mjs';
@@ -169,7 +170,7 @@ function mapLeadRow(
   leadgenId: string,
   g: LeadgenGraphResponse,
   webhookValue?: WebhookChange['value'],
-  formQuestions?: EuropaLegalQuestionDefinition[]
+  formQuestions?: Array<EuropaLegalQuestionDefinition & RioQuestion>
 ): Record<string, unknown> {
   const fd = g.field_data;
 
@@ -227,7 +228,11 @@ function mapLeadRow(
     normalized_ad_account_id: adAccountNormalized,
   });
 
-  const unidade = (g.form_id ?? webhookValue?.form_id) === EUROPA_LEGAL_FORM_ID
+  const formId = g.form_id ?? webhookValue?.form_id;
+  const rio = formId === RIO_FORM_ID ? mapRioContact(fd, formQuestions) : null;
+  const unidade = formId === RIO_FORM_ID
+    ? 'uninassau_rio'
+    : formId === EUROPA_LEGAL_FORM_ID
     ? 'europa_legal'
     : (g.form_id ?? webhookValue?.form_id) === VILHENA_MEDICINE_FORM_ID
     ? 'uninassau_vilhena'
@@ -290,10 +295,10 @@ function mapLeadRow(
   return {
     ...(unidade === 'europa_legal' ? { europa_legal_respostas: mapEuropaLegalAnswers(fd, formQuestions) } : {}),
     meta_lead_id: String(leadgenId),
-    nome,
-    telefone,
-    email: email ?? null,
-    curso: medicine ? medicine.curso : curso ?? null,
+    nome: rio?.nome ?? nome,
+    telefone: rio?.telefone ?? telefone,
+    email: rio?.email ?? email ?? null,
+    curso: medicine ? medicine.curso : rio?.curso ?? curso ?? null,
     modalidade: medicine ? medicine.modalidade : normalizeModalidade(modalidadeRaw),
     medico: medico ?? null,
     faculdade,
@@ -385,16 +390,17 @@ export async function POST(req: NextRequest) {
 
         try {
           const graphLead = await fetchLeadFromGraph(leadgenId);
-          let formQuestions: EuropaLegalQuestionDefinition[] | undefined;
-          if ((graphLead.form_id ?? change.value?.form_id) === EUROPA_LEGAL_FORM_ID) {
-            const formUrl = new URL(`${GRAPH_BASE}/${EUROPA_LEGAL_FORM_ID}`);
+          let formQuestions: Array<EuropaLegalQuestionDefinition & RioQuestion> | undefined;
+          const formId = graphLead.form_id ?? change.value?.form_id;
+          if (formId === EUROPA_LEGAL_FORM_ID || formId === RIO_FORM_ID) {
+            const formUrl = new URL(`${GRAPH_BASE}/${formId}`);
             formUrl.searchParams.set('fields', 'questions');
             const response = await fetch(formUrl.toString(), {
               headers: { Authorization: `Bearer ${process.env.META_ACCESS_TOKEN?.trim()}` },
             });
             const form = await response.json();
             if (!response.ok || form.error) {
-              throw new Error(form.error?.message ?? 'Falha ao consultar as perguntas da Europa Legal');
+              throw new Error(form.error?.message ?? 'Falha ao consultar as perguntas do formulário');
             }
             formQuestions = form.questions;
           }

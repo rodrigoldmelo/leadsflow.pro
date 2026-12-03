@@ -119,7 +119,7 @@ export async function PUT(
         : 'Nenhum envio CAPI para este status.',
     };
 
-    const metaEvent = metaEventForStatus(nextStatus);
+    const metaEvent = leadRow.unidade === 'uninassau_rio' ? null : metaEventForStatus(nextStatus);
 
     try {
       if (metaEvent && leadRow.unidade !== 'europa_legal') {

@@ -25,6 +25,7 @@ export const ACCOUNT_TO_UNIDADE: Record<string, Unidade> = {
   '1767837766898401': 'unifael_porto_alegre',
 
   // UNINASSAU
+  '1582847999707424': 'uninassau_rio',
   '721165152389246': 'uninassau_vilhena',
   '3028903027343475': 'uninassau_cacoal',
   '207224937995313': 'uninassau_barreiras',
@@ -100,6 +101,7 @@ export function faculdadeFromUnidade(unidade: Unidade): Faculdade {
 
 export function labelUnidade(u: string | undefined | null): string {
   if (!u) return '—';
+  if (u === 'uninassau_rio') return 'UNINASSAU Rio';
   if (u === 'europa_legal') return 'Europa Legal';
   if (u === 'ir_consultoria') return 'IR Consultoria';
   return u.replace(/_/g, ' ');
