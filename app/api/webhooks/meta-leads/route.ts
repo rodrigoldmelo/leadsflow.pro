@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 
-import { mapRioContact, RIO_FORM_ID, type RioQuestion } from '@/lib/rio-form';
+import { saveRioPrivateFields } from '@/lib/rio-private';
+import { mapRioPrivateFields, mapRioContact, RIO_FORM_ID, type RioQuestion } from '@/lib/rio-form';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getVilhenaMedicineFields, VILHENA_MEDICINE_FORM_ID } from '@/lib/vilhena-medicine-form.mjs';
 import { EUROPA_LEGAL_FORM_ID, mapEuropaLegalAnswers } from '@/lib/europa-legal-form.mjs';
@@ -449,6 +450,12 @@ export async function POST(req: NextRequest) {
             console.error(logPrefix(), 'Supabase salvar lead erro', error);
             results.push({ leadgen_id: leadgenId, ok: false, detail: error.message });
           } else {
+            if (formId === RIO_FORM_ID) {
+              await saveRioPrivateFields([{
+                meta_lead_id: String(leadgenId),
+                ...mapRioPrivateFields(graphLead.field_data, formQuestions),
+              }]);
+            }
             results.push({ leadgen_id: leadgenId, ok: true });
           }
         } catch (e) {

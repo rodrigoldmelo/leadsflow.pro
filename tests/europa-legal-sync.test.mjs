@@ -19,6 +19,7 @@ function routeWith(fetch) {
   const dependencies = {
     'next/server': {NextResponse: {json: (data, options) => Response.json(data, options)}},
     '@/lib/rio-form': rio,
+    '@/lib/rio-private': { saveRioPrivateFields: async () => {} },
     '@/lib/supabase': {supabaseAdmin: {from: () => query}},
     '@/lib/europa-legal-form.mjs': europa,
     '@/lib/vilhena-medicine-form.mjs': medicine,
@@ -73,5 +74,13 @@ test('Rio associa campos de contato a chaves internas sem copiar CPF, endereço 
   ];
   assert.deepEqual(rio.mapRioContact(fields, questions), {
     nome: 'Lead de teste', telefone: '+5500000000000', email: 'teste@example.invalid', curso: 'Direito',
+  });
+});
+
+test('Rio mapeia os três dados privados a partir das chaves do formulário', () => {
+  const questions = [{key: 'q5', type: 'ID_CPF'}, {key: 'q6', type: 'STREET_ADDRESS'}, {key: 'q7', type: 'DOB'}];
+  const fields = [{name: 'q6', values: ['Endereço de teste']}, {name: 'q7', values: ['2000-01-01']}];
+  assert.deepEqual(rio.mapRioPrivateFields(fields, questions), {
+    cpf: null, endereco: 'Endereço de teste', nascimento: '2000-01-01',
   });
 });

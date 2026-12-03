@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { mapRioContact, RIO_FORM_ID, type RioQuestion } from '@/lib/rio-form';
+import { saveRioPrivateFields } from '@/lib/rio-private';
+import { mapRioPrivateFields, mapRioContact, RIO_FORM_ID, type RioQuestion } from '@/lib/rio-form';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getVilhenaMedicineFields } from '@/lib/vilhena-medicine-form.mjs';
 import { EUROPA_LEGAL_FORM_ID, mapEuropaLegalAnswers } from '@/lib/europa-legal-form.mjs';
@@ -625,6 +626,12 @@ async function syncPage(
         const inserted = await insertOnlyNewLeadRows(rows, dryRun);
         result.leadsInserted += inserted.inserted;
         result.leadsExisting += inserted.existing;
+        if (!dryRun && page.unidade === 'uninassau_rio' && form.id === RIO_FORM_ID) {
+          await saveRioPrivateFields(leads.flatMap((lead) => lead.id ? [{
+            meta_lead_id: String(lead.id),
+            ...mapRioPrivateFields(lead.field_data, form.questions),
+          }] : []));
+        }
       } catch (error) {
         result.errors.push({
           stage: 'form_leads',

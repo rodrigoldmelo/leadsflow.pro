@@ -36,6 +36,7 @@ export function AutoLogout() {
       if (logoutTriggeredRef.current) return;
       logoutTriggeredRef.current = true;
 
+      void fetch('/api/auth/login', { method: 'DELETE', keepalive: true }).catch(() => {});
       localStorage.removeItem('user');
       localStorage.setItem(LOGOUT_EVENT_KEY, String(Date.now()));
 

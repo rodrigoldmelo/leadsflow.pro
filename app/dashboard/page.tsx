@@ -84,6 +84,7 @@ export default function DashboardPage() {
   };
 
   const handleLogout = () => {
+    void fetch('/api/auth/login', { method: 'DELETE', keepalive: true }).catch(() => {});
     localStorage.removeItem('user');
     router.push('/login');
   };

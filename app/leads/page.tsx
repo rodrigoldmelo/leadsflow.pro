@@ -104,6 +104,48 @@ function whatsappHref(phone: string | null | undefined) {
   return withCountryCode.length >= 10 ? `https://wa.me/${withCountryCode}` : null;
 }
 
+function RioFormAnswers({ lead }: { lead: Lead }) {
+  type Answers = { cpf: string | null; endereco: string | null; nascimento: string | null };
+  const [result, setResult] = useState<{ respostas?: Answers | null; error?: string } | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/leads/${encodeURIComponent(lead.id)}/rio-form`, { cache: 'no-store', signal: controller.signal })
+      .then((response) => response.json())
+      .then((body) => { if (!controller.signal.aborted) setResult(body); })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ error: 'Não foi possível carregar as respostas.' });
+      });
+    return () => controller.abort();
+  }, [lead.id]);
+
+  const answers = result?.respostas;
+  const fields = [
+    ['Curso de interesse', lead.curso],
+    ['Nome completo', lead.nome],
+    ['Número de WhatsApp', lead.telefone],
+    ['E-mail', lead.email],
+    ['CPF (opcional)', answers?.cpf],
+    ['Endereço', answers?.endereco],
+    ['Data de nascimento', answers?.nascimento],
+  ];
+  return (
+    <section className="max-h-[45vh] overflow-y-auto rounded-md border border-gray-200 p-3">
+      <h3 className="mb-3 font-semibold text-gray-950">Respostas do formulário</h3>
+      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+        {fields.slice(0, result?.error || !result ? 4 : fields.length).map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dt className="font-medium text-gray-600">{label}</dt>
+            <dd className="mt-1 break-words text-gray-950">{value || 'Não informado'}</dd>
+          </div>
+        ))}
+      </dl>
+      {!result && <p className="mt-3 text-sm text-gray-500" role="status">Carregando dados do formulário…</p>}
+      {result?.error && <p className="mt-3 text-sm text-amber-800" role="status">{result.error}</p>}
+    </section>
+  );
+}
+
 export default function LeadsPage() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
@@ -130,6 +172,7 @@ export default function LeadsPage() {
   const [dropStatus, setDropStatus] = useState<LeadStatus | null>(null);
   const [highlightLeadId, setHighlightLeadId] = useState<string | null>(null);
   const router = useRouter();
+  const isRio = user?.unidade === 'uninassau_rio';
   const isEuropaLegal = user?.unidade === 'europa_legal';
   const isIrConsultoria = user?.unidade === 'ir_consultoria';
 
@@ -835,7 +878,7 @@ export default function LeadsPage() {
                   }`}
                 >
                   <Table2 className="size-4" />
-                  {isEuropaLegal ? 'Fichas' : 'Tabela'}
+                  {isEuropaLegal || isRio ? 'Fichas' : 'Tabela'}
                 </button>
                 <button
                   type="button"
@@ -937,9 +980,9 @@ export default function LeadsPage() {
                                     <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
                                       {formatTime(lead.data_submissao)}
                                     </span>
-                                    <span className="rounded bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">
+                                    {!isRio && <span className="rounded bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">
                                       {isEuropaLegal ? formatEuropaLegalAnswer('pais_residencia', lead.europa_legal_respostas?.pais_residencia) || 'Europa Legal' : isIrConsultoria ? lead.medico || 'Médico?' : lead.modalidade || 'Modalidade'}
-                                    </span>
+                                    </span>}
                                   </div>
                                 </div>
                               </div>
@@ -950,7 +993,7 @@ export default function LeadsPage() {
                                   <PhoneLink phone={lead.telefone} />
                                 </div>
                                 <div className="truncate font-medium text-gray-800">
-                                  {isEuropaLegal ? 'Europa Legal' : isIrConsultoria ? 'IR Consultoria' : lead.curso || '-'}
+                                  {isEuropaLegal ? 'Europa Legal' : isIrConsultoria ? 'IR Consultoria' : isRio ? lead.curso || 'Curso não informado' : lead.curso || '-'}
                                 </div>
                               </div>
 
@@ -985,8 +1028,8 @@ export default function LeadsPage() {
               <PaginationFooter />
             </div>
           ) : (
-            <div className={isEuropaLegal ? "space-y-4" : "space-y-3 xl:space-y-0 xl:rounded-lg xl:border xl:border-gray-200 xl:bg-white xl:shadow-sm xl:overflow-hidden"}>
-              <div className={isEuropaLegal ? "grid gap-4 xl:grid-cols-2" : "grid gap-3 xl:hidden"}>
+            <div className={(isEuropaLegal || isRio) ? "space-y-4" : "space-y-3 xl:space-y-0 xl:rounded-lg xl:border xl:border-gray-200 xl:bg-white xl:shadow-sm xl:overflow-hidden"}>
+              <div className={(isEuropaLegal || isRio) ? "grid gap-4 xl:grid-cols-2" : "grid gap-3 xl:hidden"}>
                 {leads.map((lead) => (
                   <div
                     key={lead.id}
@@ -1029,6 +1072,11 @@ export default function LeadsPage() {
                           <h3 className="mb-3 text-sm font-semibold text-gray-950">Respostas do formulário</h3>
                           <EuropaLegalAnswers lead={lead} />
                         </section>
+                      ) : isRio ? (
+                        <div className="pt-1">
+                          <div className="text-xs font-medium uppercase text-gray-400">Curso de interesse</div>
+                          <div className="mt-0.5 text-gray-700">{lead.curso || 'Não informado'}</div>
+                        </div>
                       ) : isIrConsultoria ? (
                         <div className="pt-1">
                           <div className="text-xs font-medium uppercase text-gray-400">
@@ -1074,7 +1122,7 @@ export default function LeadsPage() {
                 ))}
               </div>
 
-              {!isEuropaLegal && <div className="hidden overflow-x-auto xl:block">
+              {!isEuropaLegal && !isRio && <div className="hidden overflow-x-auto xl:block">
                 <table
                   className="w-full min-w-[1280px] table-fixed divide-y divide-gray-200"
                 >
@@ -1274,6 +1322,7 @@ export default function LeadsPage() {
             </DialogDescription>
           </DialogHeader>
 
+          {isRio && crmLead && <RioFormAnswers key={crmLead.id} lead={crmLead} />}
           {isEuropaLegal && crmLead && (
             <section className="max-h-[45vh] overflow-y-auto rounded-md border border-gray-200 p-3">
               <h3 className="mb-3 font-semibold text-gray-950">Respostas do formulário</h3>
