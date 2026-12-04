@@ -172,10 +172,12 @@ export default function LeadsPage() {
   const [dropStatus, setDropStatus] = useState<LeadStatus | null>(null);
   const [highlightLeadId, setHighlightLeadId] = useState<string | null>(null);
   const router = useRouter();
-  const isRio = user?.unidade === 'uninassau_rio';
-  const isPortoAlegre = user?.unidade === 'unifael_porto_alegre';
+  const protectedFormUnit = user?.unidade === 'uninassau_rio'
+    ? 'rio'
+    : user?.unidade === 'unifael_porto_alegre' ? 'porto-alegre' : null;
   const isEuropaLegal = user?.unidade === 'europa_legal';
   const isIrConsultoria = user?.unidade === 'ir_consultoria';
+  const usesLeadCards = isEuropaLegal || Boolean(protectedFormUnit);
 
   const fetchLeads = useCallback(
     async (
@@ -879,7 +881,7 @@ export default function LeadsPage() {
                   }`}
                 >
                   <Table2 className="size-4" />
-                  {isEuropaLegal || isRio ? 'Fichas' : 'Tabela'}
+                  {usesLeadCards ? 'Fichas' : 'Tabela'}
                 </button>
                 <button
                   type="button"
@@ -981,7 +983,7 @@ export default function LeadsPage() {
                                     <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
                                       {formatTime(lead.data_submissao)}
                                     </span>
-                                    {!isRio && (!isPortoAlegre || lead.modalidade) && <span className="rounded bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">
+                                    {!protectedFormUnit && <span className="rounded bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">
                                       {isEuropaLegal ? formatEuropaLegalAnswer('pais_residencia', lead.europa_legal_respostas?.pais_residencia) || 'Europa Legal' : isIrConsultoria ? lead.medico || 'Médico?' : lead.modalidade || 'Modalidade'}
                                     </span>}
                                   </div>
@@ -994,7 +996,7 @@ export default function LeadsPage() {
                                   <PhoneLink phone={lead.telefone} />
                                 </div>
                                 <div className="truncate font-medium text-gray-800">
-                                  {isEuropaLegal ? 'Europa Legal' : isIrConsultoria ? 'IR Consultoria' : isRio ? lead.curso || 'Curso não informado' : lead.curso || '-'}
+                                  {isEuropaLegal ? 'Europa Legal' : isIrConsultoria ? 'IR Consultoria' : protectedFormUnit ? lead.curso || 'Curso não informado' : lead.curso || '-'}
                                 </div>
                               </div>
 
@@ -1029,8 +1031,8 @@ export default function LeadsPage() {
               <PaginationFooter />
             </div>
           ) : (
-            <div className={(isEuropaLegal || isRio) ? "space-y-4" : "space-y-3 xl:space-y-0 xl:rounded-lg xl:border xl:border-gray-200 xl:bg-white xl:shadow-sm xl:overflow-hidden"}>
-              <div className={(isEuropaLegal || isRio) ? "grid gap-4 xl:grid-cols-2" : "grid gap-3 xl:hidden"}>
+            <div className={usesLeadCards ? "space-y-4" : "space-y-3 xl:space-y-0 xl:rounded-lg xl:border xl:border-gray-200 xl:bg-white xl:shadow-sm xl:overflow-hidden"}>
+              <div className={usesLeadCards ? "grid gap-4 xl:grid-cols-2" : "grid gap-3 xl:hidden"}>
                 {leads.map((lead) => (
                   <div
                     key={lead.id}
@@ -1073,7 +1075,7 @@ export default function LeadsPage() {
                           <h3 className="mb-3 text-sm font-semibold text-gray-950">Respostas do formulário</h3>
                           <EuropaLegalAnswers lead={lead} />
                         </section>
-                      ) : isRio ? (
+                      ) : protectedFormUnit ? (
                         <div className="pt-1">
                           <div className="text-xs font-medium uppercase text-gray-400">Curso de interesse</div>
                           <div className="mt-0.5 text-gray-700">{lead.curso || 'Não informado'}</div>
@@ -1123,7 +1125,7 @@ export default function LeadsPage() {
                 ))}
               </div>
 
-              {!isEuropaLegal && !isRio && <div className="hidden overflow-x-auto xl:block">
+              {!usesLeadCards && <div className="hidden overflow-x-auto xl:block">
                 <table
                   className="w-full min-w-[1280px] table-fixed divide-y divide-gray-200"
                 >
@@ -1323,8 +1325,8 @@ export default function LeadsPage() {
             </DialogDescription>
           </DialogHeader>
 
-          {(isRio || isPortoAlegre) && crmLead && (
-            <ProtectedFormAnswers key={crmLead.id} lead={crmLead} unit={isRio ? 'rio' : 'porto-alegre'} />
+          {protectedFormUnit && crmLead && (
+            <ProtectedFormAnswers key={crmLead.id} lead={crmLead} unit={protectedFormUnit} />
           )}
           {isEuropaLegal && crmLead && (
             <section className="max-h-[45vh] overflow-y-auto rounded-md border border-gray-200 p-3">
