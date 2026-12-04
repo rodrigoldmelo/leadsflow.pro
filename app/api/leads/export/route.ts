@@ -61,6 +61,7 @@ export async function GET(req: NextRequest) {
   try {
     const searchParams = req.nextUrl.searchParams;
     const unidade = searchParams.get('unidade')?.trim();
+    const metaCampaignId = searchParams.get('metaCampaignId')?.trim();
     const start = searchParams.get('start');
     const end = searchParams.get('end');
     const search = searchParams.get('search')?.trim();
@@ -83,6 +84,8 @@ export async function GET(req: NextRequest) {
         .eq('unidade', unidade)
         .order('data_submissao', { ascending: false })
         .range(offset, offset + EXPORT_BATCH_SIZE - 1);
+
+      if (metaCampaignId) query = query.eq('meta_campaign_id', metaCampaignId);
 
       if (start) query = query.gte('data_submissao', start);
       if (end) query = query.lt('data_submissao', end);

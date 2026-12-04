@@ -7,6 +7,7 @@ export async function GET(req: NextRequest) {
     const searchParams = req.nextUrl.searchParams;
     const unidade = searchParams.get('unidade');
     const faculdade = searchParams.get('faculdade');
+    const metaCampaignId = searchParams.get('metaCampaignId');
     const status = searchParams.get('status');
     const start = searchParams.get('start');
     const end = searchParams.get('end');
@@ -31,6 +32,10 @@ export async function GET(req: NextRequest) {
       console.warn(
         '[api/leads] Nem unidade nem faculdade foram enviadas — lista sem filtro de unidade/grupo.'
       );
+    }
+
+    if (metaCampaignId) {
+      query = query.eq('meta_campaign_id', metaCampaignId);
     }
 
     if (status && status !== 'todos') {

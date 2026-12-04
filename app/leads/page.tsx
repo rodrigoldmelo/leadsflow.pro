@@ -65,6 +65,7 @@ type ViewMode = 'table' | 'funnel';
 
 const PAGE_SIZE_OPTIONS = [50, 100];
 const MANUAL_SYNC_LOOKBACK_MINUTES = 180;
+const PORTO_ALEGRE_CAPACITA_CAMPAIGN_ID = '120251838053050382';
 const NEW_ATTENDENTE_VALUE = '__new_attendant__';
 
 function toDateInputValue(date: Date) {
@@ -153,6 +154,7 @@ export default function LeadsPage() {
   const [pageSize, setPageSize] = useState(50);
   const [period, setPeriod] = useState(() => getDefaultPeriod());
   const [searchQuery, setSearchQuery] = useState('');
+  const [campaignFilter, setCampaignFilter] = useState<'all' | 'capacita'>('all');
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [todayCount, setTodayCount] = useState(0);
   const [atendentes, setAtendentes] = useState<Array<{ id: string; nome: string }>>([]);
@@ -175,6 +177,7 @@ export default function LeadsPage() {
   const protectedFormUnit = user?.unidade === 'uninassau_rio'
     ? 'rio'
     : user?.unidade === 'unifael_porto_alegre' ? 'porto-alegre' : null;
+  const isPortoAlegre = user?.unidade === 'unifael_porto_alegre';
   const isEuropaLegal = user?.unidade === 'europa_legal';
   const isIrConsultoria = user?.unidade === 'ir_consultoria';
   const usesLeadCards = isEuropaLegal || Boolean(protectedFormUnit);
@@ -202,6 +205,9 @@ export default function LeadsPage() {
           start: toPeriodStartIso(nextPeriod.startDate),
           end: toPeriodEndIso(nextPeriod.endDate),
         });
+        if (user?.unidade === 'unifael_porto_alegre' && campaignFilter === 'capacita') {
+          params.set('metaCampaignId', PORTO_ALEGRE_CAPACITA_CAMPAIGN_ID);
+        }
         if (nextSearch.trim()) {
           params.set('search', nextSearch.trim());
         }
@@ -217,7 +223,7 @@ export default function LeadsPage() {
         setLoading(false);
       }
     },
-    []
+    [campaignFilter, user?.unidade]
   );
 
   const openLeadFromNotification = useCallback(
@@ -257,6 +263,9 @@ export default function LeadsPage() {
         start: toPeriodStartIso(today),
         end: toPeriodEndIso(today),
       });
+      if (user?.unidade === 'unifael_porto_alegre' && campaignFilter === 'capacita') {
+        params.set('metaCampaignId', PORTO_ALEGRE_CAPACITA_CAMPAIGN_ID);
+      }
       const response = await fetch(`/api/leads?${params.toString()}`);
       const data = await response.json();
       if (response.ok) {
@@ -265,7 +274,7 @@ export default function LeadsPage() {
     } catch (error) {
       console.warn('[leads] Falha ao buscar leads de hoje:', error);
     }
-  }, []);
+  }, [campaignFilter, user?.unidade]);
 
   const changePeriod = useCallback(
     (nextPeriod: { startDate: string; endDate: string }) => {
@@ -390,6 +399,9 @@ export default function LeadsPage() {
         start: toPeriodStartIso(period.startDate),
         end: toPeriodEndIso(period.endDate),
       });
+      if (user.unidade === 'unifael_porto_alegre' && campaignFilter === 'capacita') {
+        params.set('metaCampaignId', PORTO_ALEGRE_CAPACITA_CAMPAIGN_ID);
+      }
       if (searchQuery.trim()) {
         params.set('search', searchQuery.trim());
       }
@@ -420,7 +432,7 @@ export default function LeadsPage() {
     } finally {
       setExporting(false);
     }
-  }, [period, searchQuery, user]);
+  }, [campaignFilter, period, searchQuery, user]);
 
   useEffect(() => {
     const userData = localStorage.getItem('user');
@@ -860,6 +872,20 @@ export default function LeadsPage() {
             </div>
             <div className="mt-4 grid gap-3 xl:grid-cols-[minmax(18rem,24rem)_minmax(18rem,1fr)_auto_auto_auto] xl:items-center">
               <DateRangePicker value={period} onChange={changePeriod} />
+
+              {isPortoAlegre && (
+                <label className="grid gap-1 text-xs font-medium text-gray-600">
+                  Campanha
+                  <select
+                    value={campaignFilter}
+                    onChange={(event) => setCampaignFilter(event.target.value as 'all' | 'capacita')}
+                    className="h-11 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  >
+                    <option value="all">Todas as campanhas</option>
+                    <option value="capacita">Capacita</option>
+                  </select>
+                </label>
+              )}
 
               <label className="relative block">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
