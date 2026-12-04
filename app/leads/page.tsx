@@ -104,20 +104,20 @@ function whatsappHref(phone: string | null | undefined) {
   return withCountryCode.length >= 10 ? `https://wa.me/${withCountryCode}` : null;
 }
 
-function RioFormAnswers({ lead }: { lead: Lead }) {
+function ProtectedFormAnswers({ lead, unit }: { lead: Lead; unit: 'rio' | 'porto-alegre' }) {
   type Answers = { cpf: string | null; endereco: string | null; nascimento: string | null };
   const [result, setResult] = useState<{ respostas?: Answers | null; error?: string } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/leads/${encodeURIComponent(lead.id)}/rio-form`, { cache: 'no-store', signal: controller.signal })
+    fetch(`/api/leads/${encodeURIComponent(lead.id)}/${unit}-form`, { cache: 'no-store', signal: controller.signal })
       .then((response) => response.json())
       .then((body) => { if (!controller.signal.aborted) setResult(body); })
       .catch(() => {
         if (!controller.signal.aborted) setResult({ error: 'Não foi possível carregar as respostas.' });
       });
     return () => controller.abort();
-  }, [lead.id]);
+  }, [lead.id, unit]);
 
   const answers = result?.respostas;
   const fields = [
@@ -173,6 +173,7 @@ export default function LeadsPage() {
   const [highlightLeadId, setHighlightLeadId] = useState<string | null>(null);
   const router = useRouter();
   const isRio = user?.unidade === 'uninassau_rio';
+  const isPortoAlegre = user?.unidade === 'unifael_porto_alegre';
   const isEuropaLegal = user?.unidade === 'europa_legal';
   const isIrConsultoria = user?.unidade === 'ir_consultoria';
 
@@ -980,7 +981,7 @@ export default function LeadsPage() {
                                     <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
                                       {formatTime(lead.data_submissao)}
                                     </span>
-                                    {!isRio && <span className="rounded bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">
+                                    {!isRio && (!isPortoAlegre || lead.modalidade) && <span className="rounded bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">
                                       {isEuropaLegal ? formatEuropaLegalAnswer('pais_residencia', lead.europa_legal_respostas?.pais_residencia) || 'Europa Legal' : isIrConsultoria ? lead.medico || 'Médico?' : lead.modalidade || 'Modalidade'}
                                     </span>}
                                   </div>
@@ -1322,7 +1323,9 @@ export default function LeadsPage() {
             </DialogDescription>
           </DialogHeader>
 
-          {isRio && crmLead && <RioFormAnswers key={crmLead.id} lead={crmLead} />}
+          {(isRio || isPortoAlegre) && crmLead && (
+            <ProtectedFormAnswers key={crmLead.id} lead={crmLead} unit={isRio ? 'rio' : 'porto-alegre'} />
+          )}
           {isEuropaLegal && crmLead && (
             <section className="max-h-[45vh] overflow-y-auto rounded-md border border-gray-200 p-3">
               <h3 className="mb-3 font-semibold text-gray-950">Respostas do formulário</h3>

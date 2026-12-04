@@ -19,6 +19,7 @@ function routeWith(fetch) {
   const dependencies = {
     'next/server': {NextResponse: {json: (data, options) => Response.json(data, options)}},
     '@/lib/rio-form': rio,
+    '@/lib/porto-alegre-form.mjs': { isPortoAlegrePrivateForm: () => false },
     '@/lib/rio-private': { saveRioPrivateFields: async () => {} },
     '@/lib/supabase': {supabaseAdmin: {from: () => query}},
     '@/lib/europa-legal-form.mjs': europa,

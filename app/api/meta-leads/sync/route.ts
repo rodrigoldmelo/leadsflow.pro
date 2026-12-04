@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { isPortoAlegrePrivateForm } from '@/lib/porto-alegre-form.mjs';
 import { saveRioPrivateFields } from '@/lib/rio-private';
 import { mapRioPrivateFields, mapRioContact, RIO_FORM_ID, type RioQuestion } from '@/lib/rio-form';
 import { supabaseAdmin } from '@/lib/supabase';
@@ -249,7 +250,9 @@ function mapLeadToRow(lead: LeadgenLead, page: PageConfig, form?: LeadgenForm): 
   if (!lead.id) return null;
 
   const fieldData = lead.field_data;
-  const rio = page.unidade === 'uninassau_rio' ? mapRioContact(fieldData, form?.questions) : null;
+  const protectedContact = page.unidade === 'uninassau_rio'
+    || (page.unidade === 'unifael_porto_alegre' && isPortoAlegrePrivateForm(form?.id));
+  const rio = protectedContact ? mapRioContact(fieldData, form?.questions) : null;
   const nome =
     pickField(fieldData, [
       'full_name',
@@ -582,7 +585,7 @@ async function syncPage(
     const forms = await graphListAll<LeadgenForm>(
       `/${page.pageId}/leadgen_forms`,
       {
-        fields: page.unidade === 'europa_legal' || page.unidade === 'uninassau_rio'
+        fields: page.unidade === 'europa_legal' || page.unidade === 'uninassau_rio' || page.unidade === 'unifael_porto_alegre'
           ? 'id,name,status,leads_count,created_time,questions'
           : 'id,name,status,leads_count,created_time',
         limit: '100',
@@ -626,11 +629,13 @@ async function syncPage(
         const inserted = await insertOnlyNewLeadRows(rows, dryRun);
         result.leadsInserted += inserted.inserted;
         result.leadsExisting += inserted.existing;
-        if (!dryRun && page.unidade === 'uninassau_rio' && form.id === RIO_FORM_ID) {
+        const isRioForm = page.unidade === 'uninassau_rio' && form.id === RIO_FORM_ID;
+        const isPortoAlegreForm = page.unidade === 'unifael_porto_alegre' && isPortoAlegrePrivateForm(form.id);
+        if (!dryRun && (isRioForm || isPortoAlegreForm)) {
           await saveRioPrivateFields(leads.flatMap((lead) => lead.id ? [{
             meta_lead_id: String(lead.id),
             ...mapRioPrivateFields(lead.field_data, form.questions),
-          }] : []));
+          }] : []), isRioForm ? 'rio' : 'porto-alegre');
         }
       } catch (error) {
         result.errors.push({

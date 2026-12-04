@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 
+import { isPortoAlegrePrivateForm } from '@/lib/porto-alegre-form.mjs';
 import { saveRioPrivateFields } from '@/lib/rio-private';
 import { mapRioPrivateFields, mapRioContact, RIO_FORM_ID, type RioQuestion } from '@/lib/rio-form';
 import { supabaseAdmin } from '@/lib/supabase';
@@ -25,8 +26,6 @@ type FieldDatum = { name?: string; values?: string[] };
 type LeadgenGraphResponse = {
   id?: string;
   created_time?: string;
-  /** ID da conta de anúncios ligada ao lead (normalmente apenas dígitos). */
-  account_id?: string;
   field_data?: FieldDatum[];
   ad_id?: string;
   ad_name?: string;
@@ -35,7 +34,6 @@ type LeadgenGraphResponse = {
   campaign_id?: string;
   campaign_name?: string;
   form_id?: string;
-  form_name?: string;
   error?: { message?: string; type?: string; code?: number };
 };
 
@@ -135,7 +133,6 @@ async function fetchLeadFromGraph(leadgenId: string): Promise<LeadgenGraphRespon
   const fields = [
     'created_time',
     'id',
-    'account_id',
     'field_data',
     'ad_id',
     'ad_name',
@@ -144,34 +141,43 @@ async function fetchLeadFromGraph(leadgenId: string): Promise<LeadgenGraphRespon
     'campaign_id',
     'campaign_name',
     'form_id',
-    'form_name',
   ].join(',');
 
   const url = new URL(`${GRAPH_BASE}/${encodeURIComponent(leadgenId)}`);
   url.searchParams.set('fields', fields);
   url.searchParams.set('access_token', token);
 
-  console.log(logPrefix(), 'Graph API: buscando leadgen', {
-    leadgenId,
-    fieldsIncludeAccountId: fields.includes('account_id'),
-  });
+  console.log(logPrefix(), 'Graph API: buscando leadgen', { leadgenId });
 
   const res = await fetch(url.toString(), { method: 'GET' });
   const json = (await res.json()) as LeadgenGraphResponse;
 
   if (!res.ok || json.error) {
-    console.error(logPrefix(), 'Graph API erro', res.status, json.error ?? json);
+    console.error(logPrefix(), 'Graph API erro', res.status, json.error?.code);
     throw new Error(json.error?.message ?? `Graph API HTTP ${res.status}`);
   }
 
   return json;
 }
 
+async function resolveAdAccountId(adId?: string): Promise<string | null> {
+  if (!adId || !/^\d+$/.test(adId)) return null;
+  const token = process.env.META_ACCESS_TOKEN?.trim();
+  if (!token) throw new Error('META_ACCESS_TOKEN não configurado');
+  const url = new URL(`${GRAPH_BASE}/${adId}`);
+  url.searchParams.set('fields', 'account_id');
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!response.ok) throw new Error(`Falha ao localizar a conta do anúncio (HTTP ${response.status})`);
+  const ad = await response.json() as { account_id?: string };
+  return normalizeAdAccountId(ad.account_id);
+}
+
 function mapLeadRow(
   leadgenId: string,
   g: LeadgenGraphResponse,
   webhookValue?: WebhookChange['value'],
-  formQuestions?: Array<EuropaLegalQuestionDefinition & RioQuestion>
+  formQuestions?: Array<EuropaLegalQuestionDefinition & RioQuestion>,
+  resolvedAdAccountId?: string | null
 ): Record<string, unknown> {
   const fd = g.field_data;
 
@@ -215,24 +221,16 @@ function mapLeadRow(
   const campaignName = g.campaign_name ?? undefined;
   const adName = g.ad_name ?? undefined;
 
-  /** Prioriza account_id da Graph API; webhook raramente traz conta explícita. */
-  const rawAccountFromWebhook =
-    webhookValue?.ad_account_id ?? webhookValue?.adgroup_id ?? null;
-  const rawAccountPrimary = g.account_id ?? rawAccountFromWebhook;
-  const adAccountNormalized = normalizeAdAccountId(rawAccountPrimary ?? undefined);
-
-  console.log(logPrefix(), 'Ad Account / conta de anúncios', {
-    leadgenId,
-    graph_account_id_raw: g.account_id ?? null,
-    webhook_ad_id: webhookValue?.ad_id ?? null,
-    webhook_ad_account_hint: rawAccountFromWebhook ?? null,
-    normalized_ad_account_id: adAccountNormalized,
-  });
+  const adAccountNormalized = normalizeAdAccountId(webhookValue?.ad_account_id)
+    ?? resolvedAdAccountId ?? null;
 
   const formId = g.form_id ?? webhookValue?.form_id;
-  const rio = formId === RIO_FORM_ID ? mapRioContact(fd, formQuestions) : null;
+  const portoAlegre = isPortoAlegrePrivateForm(formId);
+  const rio = formId === RIO_FORM_ID || portoAlegre ? mapRioContact(fd, formQuestions) : null;
   const unidade = formId === RIO_FORM_ID
     ? 'uninassau_rio'
+    : portoAlegre
+    ? 'unifael_porto_alegre'
     : formId === EUROPA_LEGAL_FORM_ID
     ? 'europa_legal'
     : (g.form_id ?? webhookValue?.form_id) === VILHENA_MEDICINE_FORM_ID
@@ -393,7 +391,7 @@ export async function POST(req: NextRequest) {
           const graphLead = await fetchLeadFromGraph(leadgenId);
           let formQuestions: Array<EuropaLegalQuestionDefinition & RioQuestion> | undefined;
           const formId = graphLead.form_id ?? change.value?.form_id;
-          if (formId === EUROPA_LEGAL_FORM_ID || formId === RIO_FORM_ID) {
+          if (formId === EUROPA_LEGAL_FORM_ID || formId === RIO_FORM_ID || isPortoAlegrePrivateForm(formId)) {
             const formUrl = new URL(`${GRAPH_BASE}/${formId}`);
             formUrl.searchParams.set('fields', 'questions');
             const response = await fetch(formUrl.toString(), {
@@ -405,12 +403,16 @@ export async function POST(req: NextRequest) {
             }
             formQuestions = form.questions;
           }
-          const row = mapLeadRow(leadgenId, graphLead, change.value, formQuestions);
+          const knownForm = formId === EUROPA_LEGAL_FORM_ID || formId === RIO_FORM_ID
+            || formId === VILHENA_MEDICINE_FORM_ID || isPortoAlegrePrivateForm(formId);
+          const accountId = knownForm || normalizeAdAccountId(change.value?.ad_account_id)
+            ? null
+            : await resolveAdAccountId(graphLead.ad_id ?? change.value?.ad_id);
+          const row = mapLeadRow(leadgenId, graphLead, change.value, formQuestions, accountId);
 
           console.log(logPrefix(), 'Salvar leads_meta', {
             meta_lead_id: row.meta_lead_id,
-            nome: row.nome,
-            faculdade: row.faculdade,
+                  faculdade: row.faculdade,
             unidade: row.unidade,
             ad_account_id: row.ad_account_id,
           });
@@ -450,11 +452,11 @@ export async function POST(req: NextRequest) {
             console.error(logPrefix(), 'Supabase salvar lead erro', error);
             results.push({ leadgen_id: leadgenId, ok: false, detail: error.message });
           } else {
-            if (formId === RIO_FORM_ID) {
+            if (formId === RIO_FORM_ID || isPortoAlegrePrivateForm(formId)) {
               await saveRioPrivateFields([{
                 meta_lead_id: String(leadgenId),
                 ...mapRioPrivateFields(graphLead.field_data, formQuestions),
-              }]);
+              }], formId === RIO_FORM_ID ? 'rio' : 'porto-alegre');
             }
             results.push({ leadgen_id: leadgenId, ok: true });
           }
@@ -466,13 +468,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const allOk = results.length > 0 && results.every((r) => r.ok);
+    const allOk = results.every((r) => r.ok);
 
     console.log(logPrefix(), 'Processamento concluído', { results });
 
     return NextResponse.json(
-      { ok: allOk || results.length === 0, processed: results },
-      { status: 200 }
+      { ok: allOk, processed: results },
+      { status: allOk ? 200 : 503 }
     );
   } catch (e) {
     console.error(logPrefix(), 'Erro não tratado', e);

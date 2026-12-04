@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createRioSession, RIO_COOKIE, RIO_SESSION_SECONDS } from '@/lib/rio-private';
+import { createRioSession, PORTO_ALEGRE_COOKIE, RIO_COOKIE, RIO_SESSION_SECONDS } from '@/lib/rio-private';
 import { supabase, supabaseAdmin } from '@/lib/supabase';
 
 /**
@@ -54,7 +54,9 @@ function redactRows(rows: unknown[] | null) {
 
 export async function DELETE() {
   const response = new NextResponse(null, { status: 204 });
-  response.cookies.set(RIO_COOKIE, '', { path: '/api/leads', maxAge: 0 });
+  for (const cookie of [RIO_COOKIE, PORTO_ALEGRE_COOKIE]) {
+    response.cookies.set(cookie, '', { path: '/api/leads', maxAge: 0 });
+  }
   return response;
 }
 
@@ -77,14 +79,17 @@ export async function POST(req: NextRequest) {
   }
   const email = emailRaw.trim();
 
-  if (email.toLowerCase() === 'rio@uninassau.com') {
-    const { data, error } = await supabaseAdmin.rpc('rio_autenticar', { p_senha: password }).maybeSingle();
+  const login = email.toLowerCase();
+  if (login === 'rio@uninassau.com' || login === 'portoalegre@unifael.com') {
+    const isRio = login === 'rio@uninassau.com';
+    const authFunction = isRio ? 'rio_autenticar' : 'porto_alegre_autenticar';
+    const { data, error } = await supabaseAdmin.rpc(authFunction, { p_senha: password }).maybeSingle();
     if (error?.code !== 'PGRST202') {
       if (error) return NextResponse.json({ error: 'Acesso temporariamente indisponível' }, { status: 503 });
       const user = data as { id: string } | null;
       if (!user) return NextResponse.json({ error: 'Credenciais inválidas' }, { status: 401 });
       const response = NextResponse.json({ success: true, user });
-      response.cookies.set(RIO_COOKIE, createRioSession(user.id), {
+      response.cookies.set(isRio ? RIO_COOKIE : PORTO_ALEGRE_COOKIE, createRioSession(user.id, isRio ? 'rio' : 'porto-alegre'), {
         httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production',
         path: '/api/leads', maxAge: RIO_SESSION_SECONDS,
       });
